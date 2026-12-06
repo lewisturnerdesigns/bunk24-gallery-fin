@@ -1,0 +1,235 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  name      String
+  role      String   @default("admin")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("users")
+}
+
+model Artist {
+  id           String    @id @default(uuid())
+  slug         String    @unique
+  name         String
+  bio          String?   @db.Text
+  isFeatured   Boolean   @default(false)
+  featuredRank Int?      @default(99)
+  imageUrl     String?
+  website      String?
+  instagram    String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  artworks     Artwork[]
+
+  @@map("artists")
+}
+
+model Collection {
+  id            String    @id @default(uuid())
+  slug          String    @unique
+  title         String
+  description   String?   @db.Text
+  coverImageUrl String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  artworks      Artwork[]
+
+  @@map("collections")
+}
+
+model Artwork {
+  id               String          @id @default(uuid())
+  slug             String          @unique
+  title            String
+  type             ArtworkType
+  status           ArtworkStatus   @default(AVAILABLE)
+  artistId         String
+  artist           Artist          @relation(fields: [artistId], references: [id])
+  collectionId     String?
+  collection       Collection?     @relation(fields: [collectionId], references: [id])
+  description      String?         @db.Text
+  year             Int?
+  medium           String?
+  dimensions       String?
+  price            Decimal?        @db.Decimal(10, 2)
+  printifyProductId String?        @unique
+  originalArtworkId String?
+  originalArtwork   Artwork?        @relation("OriginalPrints", fields: [originalArtworkId], references: [id], onDelete: SetNull)
+  printEditions     Artwork[]       @relation("OriginalPrints")
+  isVisible        Boolean         @default(true)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  media            ArtworkMedia[]
+  variants         ArtworkVariant[]
+  orderItems       OrderItem[]
+  inquiries        Inquiry[]
+  signals          CustomerSignal[]
+
+  @@index([type])
+  @@index([status])
+  @@index([artistId])
+  @@index([collectionId])
+  @@index([originalArtworkId])
+  @@map("artworks")
+}
+
+enum ArtworkType {
+  ORIGINAL
+  PRINT
+}
+
+enum ArtworkStatus {
+  AVAILABLE
+  SOLD
+  RESERVED
+  HIDDEN
+}
+
+model ArtworkMedia {
+  id        String   @id @default(uuid())
+  artworkId String
+  artwork   Artwork  @relation(fields: [artworkId], references: [id], onDelete: Cascade)
+  url       String
+  alt       String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([artworkId])
+  @@map("artwork_media")
+}
+
+model ArtworkVariant {
+  id                String   @id @default(uuid())
+  artworkId         String
+  artwork           Artwork  @relation(fields: [artworkId], references: [id], onDelete: Cascade)
+  printifyVariantId String?
+  title             String
+  price             Decimal  @db.Decimal(10, 2)
+  sku               String?
+  available         Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([artworkId])
+  @@map("artwork_variants")
+}
+
+model Order {
+  id              String      @id @default(uuid())
+  orderNumber     String      @unique
+  status          OrderStatus @default(SIMULATED_HOLD)
+  checkoutMode    String
+  customerEmail   String
+  shippingAddress Json
+  subtotalCents   Int
+  shippingCents   Int         @default(0)
+  totalCents      Int
+  stripePaymentId String?
+  notes           String?     @db.Text
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  items           OrderItem[]
+
+  @@index([status])
+  @@index([customerEmail])
+  @@map("orders")
+}
+
+enum OrderStatus {
+  SIMULATED_HOLD
+  AWAITING_LIVE_CAPTURE
+  PAID
+  FULFILLED
+  CANCELLED
+}
+
+model OrderItem {
+  id           String  @id @default(uuid())
+  orderId      String
+  order        Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  artworkId    String
+  artwork      Artwork @relation(fields: [artworkId], references: [id])
+  variantTitle String?
+  quantity     Int
+  priceCents   Int
+
+  @@index([orderId])
+  @@map("order_items")
+}
+
+model Inquiry {
+  id        String        @id @default(uuid())
+  artworkId String?
+  artwork   Artwork?      @relation(fields: [artworkId], references: [id])
+  name      String
+  email     String
+  message   String        @db.Text
+  status    InquiryStatus @default(OPEN)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@index([artworkId])
+  @@index([status])
+  @@map("inquiries")
+}
+
+enum InquiryStatus {
+  OPEN
+  RESPONDED
+  CLOSED
+}
+
+model CustomerSignal {
+  id        String       @id @default(uuid())
+  artworkId String
+  artwork   Artwork      @relation(fields: [artworkId], references: [id], onDelete: Cascade)
+  type      SignalType
+  status    SignalStatus @default(PENDING)
+  createdAt DateTime     @default(now())
+
+  @@index([artworkId])
+  @@index([status])
+  @@map("customer_signals")
+}
+
+enum SignalType {
+  SHORTLIST
+  VIEW
+  INQUIRY
+}
+
+enum SignalStatus {
+  PENDING
+  APPROVED
+  ARCHIVED
+}
+
+model PrintifySync {
+  id          String     @id @default(uuid())
+  startedAt   DateTime   @default(now())
+  completedAt DateTime?
+  status      SyncStatus @default(IDLE)
+  itemsSynced Int        @default(0)
+  errors      Json       @default("[]")
+
+  @@map("printify_syncs")
+}
+
+enum SyncStatus {
+  IDLE
+  RUNNING
+  SUCCESS
+  FAILED
+}
